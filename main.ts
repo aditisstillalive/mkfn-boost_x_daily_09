@@ -30,7 +30,13 @@ function postedAt(id: string): number {
   return Number(BigInt(id) >> 22n) + 1288834974657;
 }
 
-const raw = readFileSync(join(BOT_DIR, 'POSTS.json'), 'utf8');
+let raw = '';
+try {
+  raw = readFileSync(join(BOT_DIR, 'POSTS.json'), 'utf8');
+} catch (err) {
+  fail(`cannot be read from ${BOT_DIR} (${(err as Error).message})`);
+}
+if (raw.includes('<handle>') || raw.includes('<id>')) fail('still holds the starter placeholder; list your posts first');
 let doc: unknown;
 try {
   doc = JSON.parse(raw);
@@ -42,13 +48,16 @@ if (!Array.isArray(posts)) fail('expected {"posts": [...]}');
 if (posts.length < 1 || posts.length > MAX_POSTS) fail(`expected 1 to ${MAX_POSTS} posts, found ${posts.length}`);
 
 const ids = new Set<string>();
+const handles = new Set<string>(); // the house refuses posts from more than one X account
 for (const item of posts) {
   if (typeof item !== 'string') fail(`not a URL string: ${JSON.stringify(item)}`);
   const m = STATUS_URL.exec(item.trim());
   if (!m) fail(`not an x.com status URL: ${item}`);
   const [, handle, id] = m;
   if (handle?.toLowerCase() === 'makefunai') fail(`names make.fun's own post: ${item}`);
-  if (ids.has(id)) fail(`post ${id} is listed twice`);
+  if (handle) handles.add(handle.toLowerCase());
+  if (handles.size > 1) fail(`posts come from more than one account: ${[...handles].join(', ')}`);
+  if (ids.has(id)) fail(`post ${id} is listed twice (in any form of its address)`);
   ids.add(id);
   const t = postedAt(id);
   if (t < OPENS || t >= CLOSES) console.warn(`warning: post ${id} dates to ${new Date(t).toISOString()}, outside the entry window`);
